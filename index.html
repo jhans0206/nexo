@@ -349,6 +349,21 @@ function fuelStats(){
   return {rows: rows.reverse(), warn, avgEff: q? km/q : null, costKm: km? spentEff/km : null, avgPpu: totQ? totA/totQ : null, km};
 }
 
+// Fuel type: GLP or gasolina. Old records without a type are guessed from the price per gallon (GLP costs much less).
+const FUEL_LBL = {gasolina:"Gasolina", glp:"GLP"};
+function fuelTypeOf(t){
+  const f = t.fuel||{}; if(f.type) return f.type;
+  if(f.q>0) return (t.a/100/f.q) < ((cfg.vehicle||{}).unidad==="L" ? 3 : 11) ? "glp" : "gasolina";
+  return /\bGLP\b/i.test((t.note||"")+" "+(t.desc||"")) ? "glp" : "gasolina";
+}
+const lastFuelType = () => { const l = txs.filter(t=>t.fuel).sort((a,b)=>b.d.localeCompare(a.d))[0]; return l ? fuelTypeOf(l) : "gasolina"; };
+function fuelByType(){
+  const m = ym(today()), yr = today().slice(0,4), out = {};
+  txs.filter(t=>t.fuel && t.t==="gasto").forEach(t=>{ const k = fuelTypeOf(t), o = out[k] = out[k] || {month:0, year:0, q:0, a:0};
+    if(ym(t.d)===m) o.month += t.a; if(t.d.startsWith(yr)) o.year += t.a; if(t.fuel.q>0){ o.q += t.fuel.q; o.a += t.a; } });
+  return out;
+}
+
 // ---------- assistant tips (only from real records) ----------
 function tips(){
   const out = []; const td = today(), m = ym(td), pm = addMonths(m,-1);
@@ -574,7 +589,7 @@ function vInicio(){
 function vMovs(){
   movMonth ||= ym(today());
   const q = (movFilter.q||"").trim().toLowerCase();
-  let list = q ? txs.filter(t=>[t.desc,t.cat,t.note,accName(t.acc),t.fuel?.station].join(" ").toLowerCase().includes(q)) : txs.filter(t=>ym(t.d)===movMonth);
+  let list = q ? txs.filter(t=>[t.desc,t.cat,t.note,accName(t.acc),t.fuel?.station,t.fuel?FUEL_LBL[fuelTypeOf(t)]:""].join(" ").toLowerCase().includes(q)) : txs.filter(t=>ym(t.d)===movMonth);
   if(movFilter.t!=="todos") list = list.filter(t=> movFilter.t==="auto" ? AUTO_SET.has(t.cat) : t.t===movFilter.t);
   if(movFilter.acc) list = list.filter(t=>t.acc===movFilter.acc || t.to===movFilter.acc);
   if(movFilter.cat) list = list.filter(t=>t.cat===movFilter.cat);
@@ -667,8 +682,9 @@ function vMas(){
     </div>
     ${!fs.avgEff?`<div class="hint" style="padding:0 4px">El rendimiento aparece desde tu segunda carga con kilometraje.</div>`:""}
     ${fs.warn.map(w=>`<div class="card tip w"><span class="ic"></span><span>${esc(w)}</span></div>`).join("")}
+    ${(()=>{ const bt = fuelByType(), ks = ["glp","gasolina"].filter(k=>bt[k]); return ks.length ? `<div class="card"><h2>Por tipo de combustible</h2><div class="list" style="margin-top:4px">${ks.map(k=>`<div class="item" style="cursor:default"><span class="grow"><div style="font-weight:600">${FUEL_LBL[k]}</div><div class="hint num">${bt[k].q? "Promedio "+money(Math.round(bt[k].a/bt[k].q))+"/"+uS+" · ":""}${money(bt[k].year)} en ${yr}</div></span><span class="amt num">${money(bt[k].month)}<div class="hint" style="font-weight:400;text-align:right">este mes</div></span></div>`).join("")}</div></div>` : ""; })()}
     <div class="grid2"><button class="btn pri" data-act="scan">Escanear boleta</button><button class="btn" data-act="fuel">Registrar a mano</button></div>
-    <div class="card"><h2>Historial de combustible</h2><div class="list" style="margin-top:4px">${fs.rows.length? fs.rows.slice(0,12).map(r=>`<button class="item" data-edit="${r.t.id}"><span class="dot" style="background:var(--c3)">${esc(shortDay(r.t.d.slice(0,10)).split(" ")[0])}</span><span class="grow"><div style="font-weight:500">${esc(r.t.fuel.station||r.t.desc||"Combustible")}</div><div class="hint num">${r.t.fuel.q?r.t.fuel.q+" "+uS:""}${r.ppu?" · "+money(Math.round(r.ppu))+"/"+uS:""}${r.t.fuel.km?" · "+r.t.fuel.km.toLocaleString("en-US")+" km":""}${r.eff?" · "+r.eff.toFixed(1)+" km/"+uS:""}</div></span><span class="amt num">${money(r.t.a)}</span></button>`).join(""):`<div class="empty">Aún no registras cargas.</div>`}</div></div>
+    <div class="card"><h2>Historial de combustible</h2><div class="list" style="margin-top:4px">${fs.rows.length? fs.rows.slice(0,12).map(r=>`<button class="item" data-edit="${r.t.id}"><span class="dot" style="background:var(--c3)">${esc(shortDay(r.t.d.slice(0,10)).split(" ")[0])}</span><span class="grow"><div style="font-weight:500">${esc(FUEL_LBL[fuelTypeOf(r.t)] + " · " + (r.t.fuel.station||r.t.desc||"Combustible"))}</div><div class="hint num">${r.t.fuel.q?r.t.fuel.q+" "+uS:""}${r.ppu?" · "+money(Math.round(r.ppu))+"/"+uS:""}${r.t.fuel.km?" · "+r.t.fuel.km.toLocaleString("en-US")+" km":""}${r.eff?" · "+r.eff.toFixed(1)+" km/"+uS:""}</div></span><span class="amt num">${money(r.t.a)}</span></button>`).join(""):`<div class="empty">Aún no registras cargas.</div>`}</div></div>
     <div class="card"><div class="row between"><h2>Recordatorios</h2><button class="link" data-act="newrem">+ Agregar</button></div><div class="list" style="margin-top:4px">${rem.length? rem.map(r=>{ const d = r.date? daysBetween(today(), r.date):null; return `<button class="item" data-rem="${r.id}"><span class="grow"><div style="font-weight:500">${esc(r.name)}</div><div class="hint">${r.date?shortDay(r.date)+" "+r.date.slice(0,4):""}${r.km?" · a los "+Number(r.km).toLocaleString("en-US")+" km":""}</div></span><span class="${d!==null&&d<0?"neg":d!==null&&d<=30?"warnc":"hint"}" style="font-weight:600;font-size:13px">${d===null?"":d<0?"Vencido":d===0?"Hoy":d+" días"}</span></button>`; }).join(""):`<div class="empty">SOAT, revisión técnica, cambio de aceite…</div>`}</div></div>
 
     <div class="card" style="margin-top:10px"><div class="row between"><h2>Pagos fijos del mes</h2><button class="link" data-act="newfixed">+ Agregar</button></div>
@@ -750,7 +766,7 @@ function txSheet(existing, preset){
         <input class="inp amount-inp num" id="tAmt" inputmode="decimal" placeholder="S/ 0.00" value="${t.a?((kind==="ajuste"?t.a:Math.abs(t.a))/100).toFixed(2):""}" aria-label="Importe">
         ${isAdj?`<div class="hint" style="text-align:center">Usa un número negativo para bajar el saldo.</div>`:""}
         ${isF?`<div class="grid2"><div class="field"><label>Cantidad (${uS})</label><input class="inp" id="fQ" inputmode="decimal" value="${t.fuel?.q??""}"></div><div class="field"><label>Kilometraje actual</label><input class="inp" id="fKm" inputmode="numeric" value="${t.fuel?.km||""}" placeholder="${v.km?Number(v.km).toLocaleString("en-US"):""}"></div></div>
-          <div class="field"><label>Grifo</label><input class="inp" id="fSt" value="${esc(t.fuel?.station||"")}" placeholder="Primax, Repsol…"></div><div class="hint" id="fPpu"></div>${existing?"":`<button type="button" class="btn block" id="fScan">Llenar con foto de la boleta</button>`}`
+          <div class="grid2"><div class="field"><label>Tipo</label><select class="inp" id="fTy">${Object.entries(FUEL_LBL).map(([k,l])=>`<option value="${k}" ${(t.fuel?.q!=null&&t.fuel?.q!==""||t.fuel?.type ? fuelTypeOf(t) : lastFuelType())===k?"selected":""}>${l}</option>`).join("")}</select></div><div class="field"><label>Grifo</label><input class="inp" id="fSt" value="${esc(t.fuel?.station||"")}" placeholder="Primax, Repsol…"></div></div><div class="hint" id="fPpu"></div>${existing?"":`<button type="button" class="btn block" id="fScan">Llenar con foto de la boleta</button>`}`
         :`<div class="field"><label>Descripción</label><input class="inp" id="tDesc" value="${esc(t.desc)}" placeholder="${isT?"Pago tarjeta, ahorro…":"Almuerzo, Uber, Tottus…"}" autocomplete="off"></div>`}
         ${!isT&&!isF&&!isAdj?`<div class="field"><label>Categoría <span id="catHint" class="hint"></span></label><select class="inp" id="tCat">${catOpts(kind==="ingreso"?"ingreso":"gasto", t.cat)}</select></div>`:""}
         ${isT?`<div class="grid2"><div class="field"><label>Desde</label><select class="inp" id="tAcc">${accOpts(t.acc, a=>a.type!=="tarjeta")}</select></div><div class="field"><label>Hacia</label><select class="inp" id="tTo">${accOpts(t.to||firstCard, a=>true)}</select></div></div><div class="hint">Elige una tarjeta en "Hacia" para registrar su pago. No cuenta como gasto.</div>`
@@ -790,14 +806,14 @@ function txSheet(existing, preset){
     if($("#tDate")) t.d = $("#tDate").value || limaNow();
     if($("#tNote")) t.note = $("#tNote").value.trim();
     if($("#tCuo")){ const n = parseInt($("#tCuo").value)||1; if(n>1 && acc(t.acc)?.type==="tarjeta") t.cuotas = n; else delete t.cuotas; } else delete t.cuotas;
-    if(kind==="fuel"){ t.fuel = {q: parseFloat($("#fQ").value)||0, km: parseInt(String($("#fKm").value).replace(/\D/g,""))||0, station: $("#fSt").value.trim()}; }
+    if(kind==="fuel"){ t.fuel = {q: parseFloat($("#fQ").value)||0, km: parseInt(String($("#fKm").value).replace(/\D/g,""))||0, station: $("#fSt").value.trim(), type: $("#fTy").value}; }
   };
   const save = () => {
     collect();
     if(!isFinite(t.a) || t.a===0){ toast("Escribe el importe"); return; }
     if(kind!=="ajuste" && t.a<0) t.a = -t.a;
     if(kind==="transfer"){ if(!t.to || t.to===t.acc){ toast("Elige dos cuentas distintas"); return; } t.t="transfer"; t.cat=""; delete t.fuel; }
-    else if(kind==="fuel"){ t.t="gasto"; t.cat="Combustible"; t.desc = t.desc || ("Combustible" + (t.fuel.station?" "+t.fuel.station:"")); delete t.to;
+    else if(kind==="fuel"){ t.t="gasto"; t.cat="Combustible"; t.desc = (!t.desc || /^(Combustible|GLP|Gasolina)\b/.test(t.desc)) ? (FUEL_LBL[t.fuel.type]||"Combustible") + (t.fuel.station?" "+t.fuel.station:"") : t.desc; delete t.to;
       if(t.fuel.km && (!cfg.vehicle?.km || t.fuel.km > cfg.vehicle.km)){ cfg.vehicle = {...(cfg.vehicle||{}), km:t.fuel.km}; saveCfg(); } }
     else { t.t = kind; delete t.to; delete t.fuel; if(!t.cat && kind!=="ajuste") t.cat = kind==="ingreso"?"Otros ingresos":"Otros"; }
     if(kind==="devolucion" && refundOf){ t.cat = refundOf.cat; t.acc = t.acc || refundOf.acc; }
@@ -1213,6 +1229,8 @@ function parseBoleta(text, unit){
   // Producto y número de boleta (van a las notas)
   const prod = all.match(/GASOHOL\s?(?:REGULAR|PREMIUM|SUPER)?\s?\d{2}(?:\s?PLUS)?|GASOLINA\s?(?:REGULAR|PREMIUM)?\s?\d{0,2}|DIESEL\s?B?\d?(?:\s?S-?50)?|\bDB5\b|\bG-?(?:84|90|95|97|98)\b|\bGLP\b|\bGNV\b/);
   if(prod) r.product = prod[0].replace(/\s+/g," ").trim();
+  if(prod) r.fuelType = /GLP/.test(prod[0]) ? "glp" : /GNV|DIESEL|DB5/.test(prod[0]) ? null : "gasolina";
+  if(!r.fuelType && r.price) r.fuelType = r.price < (isL ? 3 : 11) ? "glp" : "gasolina";
   r.isFuel = !!prod || /GRIFO|ESTACI[OÓ]N DE SERVICIO|COMBUSTIBLE/.test(all) || !!b;
   const doc = all.match(/\b([BF][A-Z0-9]{3})\s?-\s?(\d{1,8})\b/);
   if(doc) r.doc = `${doc[1]}-${doc[2]}`;
@@ -1284,6 +1302,7 @@ function fillFromBoleta(r){
   scanSet("#tAmt", r.total!=null ? r.total.toFixed(2) : null);
   scanSet("#fQ", r.q!=null ? String(r.q) : null);
   scanSet("#fSt", r.station);
+  if(r.fuelType) scanSet("#fTy", r.fuelType);
   if(r.date) scanSet("#tDate", `${r.date}T${r.time||"12:00"}`);
   const note = [r.product, r.doc ? "Boleta "+r.doc : ""].filter(Boolean).join(" · ");
   if(note && $("#tNote") && !$("#tNote").value) $("#tNote").value = note;
