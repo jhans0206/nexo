@@ -1,5 +1,5 @@
 // NEXO offline cache. Version changes on every build so updates arrive.
-const CACHE = "nexo-6d3103c3";
+const CACHE = "nexo-b7a1f0b7";
 // Receipt reader (Tesseract.js): versioned files from jsDelivr, kept across app updates.
 const LIB = "nexo-ocr-5.1.1";
 const CORE = ["./", "index.html", "manifest.webmanifest", "apple-touch-icon.png", "icon-192.png", "icon-512.png"];

@@ -1134,7 +1134,7 @@ async function prepReceipt(file){
 // Lee monto, fecha, cantidad, precio y grifo del texto de una boleta peruana.
 function parseBoleta(text, unit){
   const lines = String(text||"").replace(/\r/g,"").split("\n").map(l=>l.trim()).filter(Boolean);
-  const U = lines.map(l=>l.toUpperCase().replace(/(\d)[O](?=\d)/g,"$10").replace(/S\s*\/\s*\.?/g,"S/ "));
+  const U = lines.map(l=>l.toUpperCase().replace(/(\d)[OQ](?=[\d\/.:,-])/g,"$10").replace(/([\d\/.:,-])[OQ](?=\d)/g,"$10").replace(/S\s*\/\s*\.?/g,"S/ "));
   const numsIn = (l, dec) => { const out = []; const re = /(?:^|[^\d.,])(\d{1,5})\s?[.,]\s?(\d{2,3})(?![\d])/g; let m; while((m = re.exec(l))){ if(!dec || m[2].length===dec) out.push({v: parseFloat(m[1]+"."+m[2]), dec: m[2].length}); } return out; };
   const r = {};
   // Monto total
@@ -1198,7 +1198,7 @@ function parseBoleta(text, unit){
   if(r.q==null && qC.length){ r.q = qC[0].v; if(r.total) r.price = Math.round(r.total/r.q*100)/100; }
   if(r.q==null && r.total && pC.length){ r.price = pC[0]; r.q = Math.round(r.total/pC[0]*1000)/1000; }
   // Grifo
-  const BRANDS = [["Primax",/PRIMAX|COESTI/],["Repsol",/REPSOL/],["Petroperú",/PETRO\s?PER[UÚ]/],["Pecsa",/PECSA|PERUANA DE ESTACIONES/],["Mobil",/\bMOBIL\b/],["Shell",/\bSHELL\b/],["Energigas",/ENERGIGAS/],["Petrored",/PETRORED/],["Limagas",/LIMAGAS/],["Zeta Gas",/ZETA\s?GAS/],["Solgas",/SOLGAS/],["Llamagas",/LLAMA\s?GAS/],["Herco",/HERCO/],["Puma",/\bPUMA\b/],["Terpel",/TERPEL/],["Petrocentro",/PETROCENTRO/]];
+  const BRANDS = [["Primax",/PR[I1L|]MAX|COESTI/],["Repsol",/REPSOL/],["Petroperú",/PETRO\s?PER[UÚ]/],["Pecsa",/PECSA|PERUANA DE ESTACIONES/],["Mobil",/\bMOBIL\b/],["Shell",/\bSHELL\b/],["Energigas",/ENERGIGAS/],["Petrored",/PETRORED/],["Limagas",/LIMAGAS/],["Zeta Gas",/ZETA\s?GAS/],["Solgas",/SOLGAS/],["Llamagas",/LLAMA\s?GAS/],["Herco",/HERCO/],["Puma",/\bPUMA\b/],["Terpel",/TERPEL/],["Petrocentro",/PETROCENTRO/]];
   const all = U.join(" ");
   const b = BRANDS.find(([,re])=>re.test(all));
   if(b) r.station = b[0];
