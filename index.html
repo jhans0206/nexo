@@ -134,6 +134,7 @@ svg text{fill:var(--muted);font-size:10px;font-family:var(--body)}
 <div class="scrim" id="scrim" hidden></div>
 <div class="sheet" id="sheet" hidden><div class="in" id="sheetIn"></div></div>
 <div class="toast" id="toast"></div>
+<input type="file" id="scanFile" accept="image/*" hidden>
 
 <script>
 (function(){
@@ -665,7 +666,7 @@ function vMas(){
     </div>
     ${!fs.avgEff?`<div class="hint" style="padding:0 4px">El rendimiento aparece desde tu segunda carga con kilometraje.</div>`:""}
     ${fs.warn.map(w=>`<div class="card tip w"><span class="ic"></span><span>${esc(w)}</span></div>`).join("")}
-    <button class="btn pri block" data-act="fuel">Registrar carga de combustible</button>
+    <div class="grid2"><button class="btn pri" data-act="scan">Escanear boleta</button><button class="btn" data-act="fuel">Registrar a mano</button></div>
     <div class="card"><h2>Historial de combustible</h2><div class="list" style="margin-top:4px">${fs.rows.length? fs.rows.slice(0,12).map(r=>`<button class="item" data-edit="${r.t.id}"><span class="dot" style="background:var(--c3)">${esc(shortDay(r.t.d.slice(0,10)).split(" ")[0])}</span><span class="grow"><div style="font-weight:500">${esc(r.t.fuel.station||r.t.desc||"Combustible")}</div><div class="hint num">${r.t.fuel.q?r.t.fuel.q+" "+uS:""}${r.ppu?" · "+money(Math.round(r.ppu))+"/"+uS:""}${r.t.fuel.km?" · "+r.t.fuel.km.toLocaleString("en-US")+" km":""}${r.eff?" · "+r.eff.toFixed(1)+" km/"+uS:""}</div></span><span class="amt num">${money(r.t.a)}</span></button>`).join(""):`<div class="empty">Aún no registras cargas.</div>`}</div></div>
     <div class="card"><div class="row between"><h2>Recordatorios</h2><button class="link" data-act="newrem">+ Agregar</button></div><div class="list" style="margin-top:4px">${rem.length? rem.map(r=>{ const d = r.date? daysBetween(today(), r.date):null; return `<button class="item" data-rem="${r.id}"><span class="grow"><div style="font-weight:500">${esc(r.name)}</div><div class="hint">${r.date?shortDay(r.date)+" "+r.date.slice(0,4):""}${r.km?" · a los "+Number(r.km).toLocaleString("en-US")+" km":""}</div></span><span class="${d!==null&&d<0?"neg":d!==null&&d<=30?"warnc":"hint"}" style="font-weight:600;font-size:13px">${d===null?"":d<0?"Vencido":d===0?"Hoy":d+" días"}</span></button>`; }).join(""):`<div class="empty">SOAT, revisión técnica, cambio de aceite…</div>`}</div></div>
 
@@ -748,7 +749,7 @@ function txSheet(existing, preset){
         <input class="inp amount-inp num" id="tAmt" inputmode="decimal" placeholder="S/ 0.00" value="${t.a?((kind==="ajuste"?t.a:Math.abs(t.a))/100).toFixed(2):""}" aria-label="Importe">
         ${isAdj?`<div class="hint" style="text-align:center">Usa un número negativo para bajar el saldo.</div>`:""}
         ${isF?`<div class="grid2"><div class="field"><label>Cantidad (${uS})</label><input class="inp" id="fQ" inputmode="decimal" value="${t.fuel?.q??""}"></div><div class="field"><label>Kilometraje actual</label><input class="inp" id="fKm" inputmode="numeric" value="${t.fuel?.km||""}" placeholder="${v.km?Number(v.km).toLocaleString("en-US"):""}"></div></div>
-          <div class="field"><label>Grifo</label><input class="inp" id="fSt" value="${esc(t.fuel?.station||"")}" placeholder="Primax, Repsol…"></div><div class="hint" id="fPpu"></div>`
+          <div class="field"><label>Grifo</label><input class="inp" id="fSt" value="${esc(t.fuel?.station||"")}" placeholder="Primax, Repsol…"></div><div class="hint" id="fPpu"></div>${existing?"":`<button type="button" class="btn block" id="fScan">Llenar con foto de la boleta</button>`}`
         :`<div class="field"><label>Descripción</label><input class="inp" id="tDesc" value="${esc(t.desc)}" placeholder="${isT?"Pago tarjeta, ahorro…":"Almuerzo, Uber, Tottus…"}" autocomplete="off"></div>`}
         ${!isT&&!isF&&!isAdj?`<div class="field"><label>Categoría <span id="catHint" class="hint"></span></label><select class="inp" id="tCat">${catOpts(kind==="ingreso"?"ingreso":"gasto", t.cat)}</select></div>`:""}
         ${isT?`<div class="grid2"><div class="field"><label>Desde</label><select class="inp" id="tAcc">${accOpts(t.acc, a=>a.type!=="tarjeta")}</select></div><div class="field"><label>Hacia</label><select class="inp" id="tTo">${accOpts(t.to||firstCard, a=>true)}</select></div></div><div class="hint">Elige una tarjeta en "Hacia" para registrar su pago. No cuenta como gasto.</div>`
@@ -767,6 +768,7 @@ function txSheet(existing, preset){
           const sugg = ()=>{ if(catTouched) return; const g = guessCat(desc.value, kind); if(g && [...cat.options].some(o=>o.value===g)){ cat.value = g; $("#catHint").textContent = "· sugerida"; } };
           desc.oninput = sugg; if(!existing) sugg();
         }
+        if($("#fScan")) $("#fScan").onclick = ()=>$("#scanFile").click();
         if(kind==="fuel"){ const upd=()=>{ const a=toCents($("#tAmt").value), q=parseFloat($("#fQ").value); $("#fPpu").textContent = a>0&&q>0? `Precio: ${money(Math.round(a/q))} por ${uS==="L"?"litro":"galón"}`:""; }; $("#tAmt").oninput=upd; $("#fQ").oninput=upd; upd(); }
         if($("#cuoF")) $("#tAcc").addEventListener("change", ()=>{ $("#cuoF").hidden = acc($("#tAcc").value)?.type!=="tarjeta"; });
         if(!existing) setTimeout(()=>$("#tAmt").focus(), 260);
@@ -1050,6 +1052,7 @@ document.addEventListener("click", e=>{
     case "newacc": accSheet(null); break;
     case "newgoal": goalSheet(null); break;
     case "vehicle": vehicleSheet(); break;
+    case "scan": $("#scanFile").click(); break;
     case "fuel": txSheet({t:"gasto",a:0,d:limaNow(),desc:"",cat:"Combustible",acc:(cfg.accounts.find(a=>a.type==="tarjeta")||cfg.accounts[0]).id,fuel:{q:"",km:"",station:""}, _new:true}); break;
     case "newrem": remSheet(null); break;
     case "export": exportSheet(); break;
@@ -1095,6 +1098,171 @@ function _txSheetNewFuel(seed){
   _txSheet(null, {t:"gasto", acc: seed.acc});
   const b = document.querySelector('#sheetIn [data-kind="fuel"]'); if(b) b.click();
 }
+// ---------- escanear boleta de combustible (OCR en el teléfono con Tesseract.js) ----------
+const OCR_LIB = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/";
+const OCR_OPTS = { workerPath: OCR_LIB+"worker.min.js", corePath: "https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1", langPath: "https://cdn.jsdelivr.net/npm/@tesseract.js-data/spa@1.0.0/4.0.0_best_int" };
+let ocrWorker = null, ocrProgress = null, scanToken = 0;
+function loadOcrLib(){
+  if(window.Tesseract) return Promise.resolve();
+  if(loadOcrLib.p) return loadOcrLib.p;
+  return loadOcrLib.p = new Promise((ok, fail)=>{ const s = document.createElement("script"); s.src = OCR_LIB+"tesseract.min.js"; s.crossOrigin = "anonymous"; s.onload = ok; s.onerror = ()=>{ loadOcrLib.p = null; s.remove(); fail(new Error("lib")); }; document.head.appendChild(s); });
+}
+async function getOcrWorker(){
+  if(ocrWorker) return ocrWorker;
+  await loadOcrLib();
+  ocrWorker = await Tesseract.createWorker("spa", 1, {...OCR_OPTS, logger: m => ocrProgress && ocrProgress(m)});
+  await ocrWorker.setParameters({ preserve_interword_spaces: "1" });
+  return ocrWorker;
+}
+// Reduce el tamaño de la foto (las del iPhone son enormes), pasa a gris y sube el contraste.
+async function prepReceipt(file){
+  let img;
+  try{ img = await createImageBitmap(file); }
+  catch(e){ img = await new Promise((ok, fail)=>{ const i = new Image(); i.onload = ()=>ok(i); i.onerror = fail; i.src = URL.createObjectURL(file); }); }
+  const w0 = img.width, h0 = img.height, k = Math.min(1, 2200/Math.max(w0,h0)) * (Math.max(w0,h0) < 1200 ? 1200/Math.max(w0,h0) : 1);
+  const w = Math.round(w0*k), h = Math.round(h0*k);
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const x = c.getContext("2d", {willReadFrequently:true}); x.drawImage(img, 0, 0, w, h);
+  const d = x.getImageData(0,0,w,h), p = d.data, hist = new Uint32Array(256);
+  for(let i=0;i<p.length;i+=4){ const g = (p[i]*299 + p[i+1]*587 + p[i+2]*114)/1000|0; p[i] = g; hist[g]++; }
+  let lo = 0, hi = 255, n = 0, cut = w*h*0.02; while(lo<255 && (n+=hist[lo])<cut) lo++; n = 0; while(hi>0 && (n+=hist[hi])<cut) hi--;
+  const span = Math.max(30, hi-lo);
+  for(let i=0;i<p.length;i+=4){ const g = Math.max(0, Math.min(255, (p[i]-lo)*255/span)); p[i] = p[i+1] = p[i+2] = g; }
+  x.putImageData(d,0,0);
+  return c;
+}
+// Lee monto, fecha, cantidad, precio y grifo del texto de una boleta peruana.
+function parseBoleta(text, unit){
+  const lines = String(text||"").replace(/\r/g,"").split("\n").map(l=>l.trim()).filter(Boolean);
+  const U = lines.map(l=>l.toUpperCase().replace(/(\d)[OQ](?=[\d\/.:,-])/g,"$10").replace(/([\d\/.:,-])[OQ](?=\d)/g,"$10").replace(/S\s*\/\s*\.?/g,"S/ "));
+  const numsIn = (l, dec) => { const out = []; const re = /(?:^|[^\d.,])(\d{1,5})\s?[.,]\s?(\d{2,3})(?![\d])/g; let m; while((m = re.exec(l))){ if(!dec || m[2].length===dec) out.push({v: parseFloat(m[1]+"."+m[2]), dec: m[2].length}); } return out; };
+  const r = {};
+  // Monto total
+  const BAD = /SUB\s*TOTAL|DSCTO|DESCUENTO|GRAVAD|I\.?G\.?V|EXONERAD|INAFECT|I\.?S\.?C|ICBPER|ITEMS?\b|BRUTO|PUNTOS|AHORR|VUELTO|EFECTIVO|RECIBID|CAMBIO|REDONDEO/;
+  const cands = [];
+  U.forEach((l,i)=>{
+    if(!/T[O0]TAL|A PAGAR|IMPORTE|MONTO/.test(l) || BAD.test(l)) return;
+    let ns = numsIn(l,2); if(!ns.length && U[i+1] && !BAD.test(U[i+1])) ns = numsIn(U[i+1],2);
+    const pri = /IMPORTE\s+T[O0]TAL|T[O0]TAL\s+A\s+PAGAR|T[O0]TAL\s+VENTA|T[O0]TAL\s*S\//.test(l) ? 3 : /T[O0]TAL/.test(l) ? 2 : 1;
+    ns.forEach(n=>{ if(n.v>0 && n.v<10000) cands.push({v:n.v, pri}); });
+  });
+  const son = text.toUpperCase().match(/CON\s+(\d{2})\s*\/\s*100/);
+  if(son){ const cts = son[1]; cands.forEach(c=>{ if(c.v.toFixed(2).slice(-2)===cts) c.pri += 2; }); }
+  cands.sort((a,b)=>b.pri-a.pri || b.v-a.v);
+  if(cands.length) r.total = cands[0].v;
+  else { const all = U.filter(l=>!BAD.test(l) && !/RUC|TEL|CEL/.test(l)).flatMap(l=>numsIn(l,2)).map(n=>n.v).filter(v=>v<5000); if(all.length) r.total = Math.max(...all); }
+  // Fecha y hora
+  const now = today(), minD = (()=>{ const d = new Date(Date.parse(now+"T00:00:00Z") - 400*864e5); return d.toISOString().slice(0,10); })();
+  const dates = [];
+  U.forEach((l,i)=>{
+    const re = /(?:^|\D)(\d{1,2})\s?[\/\-.]\s?(\d{1,2})\s?[\/\-.]\s?(20\d{2}|\d{2})(?!\d)|(?:^|\D)(20\d{2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})(?!\d)/g; let m;
+    while((m = re.exec(l))){
+      let y, mo, d; if(m[4]){ y=+m[4]; mo=+m[5]; d=+m[6]; } else { d=+m[1]; mo=+m[2]; y=+m[3]; if(y<100) y+=2000; }
+      if(mo<1||mo>12||d<1||d>31) continue;
+      const iso = `${y}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+      if(iso>now || iso<minD) continue;
+      dates.push({iso, i, pri: /FECHA|EMISI/.test(l)?2:1});
+    }
+  });
+  dates.sort((a,b)=>b.pri-a.pri || a.i-b.i);
+  if(dates.length){
+    r.date = dates[0].iso; const di = dates[0].i;
+    for(const j of [di, di+1, di-1, di+2]){
+      const t = U[j] && U[j].match(/(?:^|\D)([01]?\d|2[0-3])\s?:\s?([0-5]\d)(?::[0-5]\d)?\s*([AP])?\.?\s?M?/);
+      if(t){ let hh = +t[1]; if(t[3]==="P" && hh<12) hh += 12; if(t[3]==="A" && hh===12) hh = 0; r.time = `${String(hh).padStart(2,"0")}:${t[2]}`; break; }
+    }
+  }
+  // Cantidad y precio por unidad
+  const isL = unit==="L", UNIT = isL ? /\b(LTS?|LITROS?|L)\b/ : /\b(GAL(ON(ES)?)?|GLN?S?|GLS|GL)\b|GAL\b/;
+  const qR = isL ? [1, 250] : [0.2, 70], pR = isL ? [1.2, 10] : [4.5, 40];
+  const inR = (v, rg) => v>=rg[0] && v<=rg[1];
+  const qC = [], pC = [], every = [];
+  U.forEach(l=>{
+    const ns = numsIn(l); every.push(...ns.map(n=>n.v));
+    if(UNIT.test(l) || /CANT/.test(l)) ns.forEach(n=>{ if(inR(n.v,qR)) qC.push({v:n.v, pri: n.dec===3?2:1}); });
+    if(/P\.?\s?U\b|P\/U|PRECIO|P\.?\s?UNIT|V\.?\s?UNIT|\/\s?(GAL|GLN|LT)/.test(l)) ns.forEach(n=>{ if(inR(n.v,pR)) pC.push(n.v); });
+  });
+  qC.sort((a,b)=>b.pri-a.pri);
+  if(r.total){
+    const tol = Math.max(0.06, r.total*0.004), qs = [...new Set([...qC.map(c=>c.v), ...every.filter(v=>inR(v,qR))])], ps = [...new Set([...pC, ...every.filter(v=>inR(v,pR))])];
+    let best = null;
+    for(const q of qs) for(const p of ps){
+      if(q===p) continue;
+      const ok = Math.abs(q*p - r.total) <= tol || Math.abs(q*p*1.18 - r.total) <= tol*1.5;
+      if(!ok) continue;
+      const score = (qC.some(c=>c.v===q)?2:0) + (pC.includes(p)?2:0) + (String(q).split(".")[1]?.length===3?1:0);
+      if(!best || score>best.score) best = {q, p, score};
+    }
+    if(best){ r.q = best.q; r.price = Math.round(r.total/best.q*100)/100; }
+  }
+  if(r.q==null && qC.length){ r.q = qC[0].v; if(r.total) r.price = Math.round(r.total/r.q*100)/100; }
+  if(r.q==null && r.total && pC.length){ r.price = pC[0]; r.q = Math.round(r.total/pC[0]*1000)/1000; }
+  // Grifo
+  const BRANDS = [["Primax",/PR[I1L|]MAX|COESTI/],["Repsol",/REPSOL/],["Petroperú",/PETRO\s?PER[UÚ]/],["Pecsa",/PECSA|PERUANA DE ESTACIONES/],["Mobil",/\bMOBIL\b/],["Shell",/\bSHELL\b/],["Energigas",/ENERGIGAS/],["Petrored",/PETRORED/],["Limagas",/LIMAGAS/],["Zeta Gas",/ZETA\s?GAS/],["Solgas",/SOLGAS/],["Llamagas",/LLAMA\s?GAS/],["Herco",/HERCO/],["Puma",/\bPUMA\b/],["Terpel",/TERPEL/],["Petrocentro",/PETROCENTRO/]];
+  const all = U.join(" ");
+  const b = BRANDS.find(([,re])=>re.test(all));
+  if(b) r.station = b[0];
+  else {
+    const SKIP = /RUC|R\.U\.C|BOLETA|FACTURA|ELECTR|TICKET|TEL[EF]|CEL|DIREC|^AV|^JR|^CAL|^MZ|FECHA|SUCURSAL|^\W*$/;
+    const l = lines.slice(0,6).find(x=>!SKIP.test(x.toUpperCase()) && (x.match(/[A-Za-zÁÉÍÓÚÑáéíóúñ]/g)||[]).length>=5);
+    if(l) r.station = l.replace(/\b(S\.?\s?A\.?\s?C\.?|S\.?\s?A\.?|E\.?\s?I\.?\s?R\.?\s?L\.?|S\.?\s?R\.?\s?L\.?)\s*$/i,"").replace(/[^\wÁÉÍÓÚÑáéíóúñ&.\- ]/g,"").trim().toLowerCase().replace(/(^|\s)\S/g, s=>s.toUpperCase()).slice(0,40);
+  }
+  // Producto y número de boleta (van a las notas)
+  const prod = all.match(/GASOHOL\s?(?:REGULAR|PREMIUM|SUPER)?\s?\d{2}(?:\s?PLUS)?|GASOLINA\s?(?:REGULAR|PREMIUM)?\s?\d{0,2}|DIESEL\s?B?\d?(?:\s?S-?50)?|\bDB5\b|\bG-?(?:84|90|95|97|98)\b|\bGLP\b|\bGNV\b/);
+  if(prod) r.product = prod[0].replace(/\s+/g," ").trim();
+  const doc = all.match(/\b([BF][A-Z0-9]{3})\s?-\s?(\d{1,8})\b/);
+  if(doc) r.doc = `${doc[1]}-${doc[2]}`;
+  return r;
+}
+async function scanBoleta(file){
+  const tok = ++scanToken;
+  if(!$("#fQ") || $("#sheet").hidden){ _txSheetNewFuel({acc:(cfg.accounts.find(a=>a.type==="tarjeta")||cfg.accounts[0]).id}); await new Promise(r=>setTimeout(r,50)); }
+  const stack = $("#sheetIn .stack"); if(!stack) return;
+  $("#scanBox")?.remove();
+  const url = URL.createObjectURL(file);
+  stack.insertAdjacentHTML("afterbegin", `<div class="card" id="scanBox" style="background:var(--chip)"><div class="row" style="align-items:flex-start"><img src="${url}" alt="Foto de la boleta" style="width:58px;height:74px;object-fit:cover;border-radius:8px;flex:none"><div class="grow"><div id="scanMsg" style="font-weight:600">Leyendo la boleta…</div><div class="hint" id="scanSub" style="margin-top:3px">Preparando la foto</div><div class="bar" style="margin-top:8px"><div id="scanBar" style="height:100%;width:4%;background:var(--accent);transition:width .2s"></div></div></div></div></div>`);
+  const sub = t => { if(tok===scanToken && $("#scanSub")) $("#scanSub").textContent = t; };
+  const bar = f => { if(tok===scanToken && $("#scanBar")) $("#scanBar").style.width = Math.round(4 + f*96) + "%"; };
+  ocrProgress = m => {
+    if(/load|initializ/i.test(m.status)){ sub(ocrWorker ? "Preparando el lector…" : "Descargando el lector (solo la primera vez)…"); bar(0.3*(m.progress||0)); }
+    if(m.status==="recognizing text"){ sub("Reconociendo el texto…"); bar(0.3 + 0.7*(m.progress||0)); }
+  };
+  try{
+    const [canvas, w] = await Promise.all([prepReceipt(file), getOcrWorker()]);
+    sub("Reconociendo el texto…");
+    const { data } = await w.recognize(canvas);
+    if(tok!==scanToken) return;
+    fillFromBoleta(parseBoleta(data.text, (cfg.vehicle||{}).unidad));
+  }catch(e){
+    console.error(e);
+    if(tok!==scanToken || !$("#scanMsg")) return;
+    $("#scanMsg").textContent = navigator.onLine===false && !ocrWorker ? "Necesitas internet la primera vez" : "No pude leer la boleta";
+    sub(navigator.onLine===false && !ocrWorker ? "El lector se descarga una sola vez. Conéctate y vuelve a intentar." : "Prueba con otra foto, con buena luz y la boleta estirada, o llena los datos a mano.");
+    $("#scanBar")?.parentElement.remove();
+  }
+}
+function fillFromBoleta(r){
+  const box = $("#scanBox"); if(!box || !$("#fQ")) return;
+  const uS = (cfg.vehicle||{}).unidad==="L" ? "L" : "gal";
+  const set = (id, v) => { const el = $(id); if(el && v!=null && v!=="") el.value = v; };
+  set("#tAmt", r.total!=null ? r.total.toFixed(2) : null);
+  set("#fQ", r.q!=null ? String(r.q) : null);
+  set("#fSt", r.station);
+  if(r.date) set("#tDate", `${r.date}T${r.time||"12:00"}`);
+  const note = [r.product, r.doc ? "Boleta "+r.doc : ""].filter(Boolean).join(" · ");
+  if(note && $("#tNote") && !$("#tNote").value) $("#tNote").value = note;
+  $("#tAmt").dispatchEvent(new Event("input"));
+  const miss = [r.total==null&&"el monto", !r.date&&"la fecha", r.q==null&&"los "+(uS==="L"?"litros":"galones"), !r.station&&"el grifo"].filter(Boolean);
+  const dup = r.total!=null && r.date && txs.find(t=>t.fuel && t.d.slice(0,10)===r.date && Math.abs(t.a - Math.round(r.total*100))<=1);
+  $("#scanMsg").textContent = miss.length===4 ? "No encontré datos en la foto" : "Revisa los datos antes de registrar";
+  $("#scanSub").innerHTML = [
+    miss.length===4 ? "Prueba con otra foto, con buena luz y la boleta estirada, o llena los datos a mano." : miss.length ? `No encontré ${miss.join(", ").replace(/, ([^,]*)$/," ni $1")}. Complétalo a mano.` : "Encontré el monto, la fecha, los "+(uS==="L"?"litros":"galones")+" y el grifo.",
+    dup ? `<span class="warnc">Ya registraste una carga de ${money(dup.a)} ese día. Revisa que no sea la misma.</span>` : "",
+    `El kilometraje no viene en la boleta: escríbelo si quieres ver el rendimiento.`
+  ].filter(Boolean).map(s=>`<div style="margin-top:3px">${s}</div>`).join("");
+  $("#scanBar")?.parentElement.remove();
+}
+$("#scanFile").addEventListener("change", e=>{ const f = e.target.files && e.target.files[0]; e.target.value = ""; if(f) scanBoleta(f); });
 boot();
 })();
 </script>
