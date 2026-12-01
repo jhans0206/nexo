@@ -1149,6 +1149,17 @@ async function prepReceipt(file){
   x.putImageData(d,0,0);
   return c;
 }
+function wordsToInt(s){
+  const N = {CERO:0,UN:1,UNO:1,UNA:1,DOS:2,TRES:3,CUATRO:4,CINCO:5,SEIS:6,SIETE:7,OCHO:8,NUEVE:9,DIEZ:10,ONCE:11,DOCE:12,TRECE:13,CATORCE:14,QUINCE:15,DIECISEIS:16,DIECISIETE:17,DIECIOCHO:18,DIECINUEVE:19,VEINTE:20,VEINTIUN:21,VEINTIUNO:21,VEINTIDOS:22,VEINTITRES:23,VEINTICUATRO:24,VEINTICINCO:25,VEINTISEIS:26,VEINTISIETE:27,VEINTIOCHO:28,VEINTINUEVE:29,TREINTA:30,CUARENTA:40,CINCUENTA:50,SESENTA:60,SETENTA:70,OCHENTA:80,NOVENTA:90,CIEN:100,CIENTO:100,DOSCIENTOS:200,TRESCIENTOS:300,CUATROCIENTOS:400,QUINIENTOS:500,SEISCIENTOS:600,SETECIENTOS:700,OCHOCIENTOS:800,NOVECIENTOS:900};
+  let total = 0, cur = 0, any = false;
+  for(const w of String(s).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toUpperCase().replace(/0/g,"O").split(/[^A-Z]+/)){
+    if(!w || w==="Y") continue;
+    if(w==="MIL"){ total += (cur||1)*1000; cur = 0; any = true; continue; }
+    if(!(w in N)) return null;
+    cur += N[w]; any = true;
+  }
+  return any ? total + cur : null;
+}
 // Lee monto, fecha, cantidad, precio y grifo del texto de una boleta peruana.
 function parseBoleta(text, unit){
   const lines = String(text||"").replace(/\r/g,"").split("\n").map(l=>l.trim()).filter(Boolean);
@@ -1164,10 +1175,14 @@ function parseBoleta(text, unit){
     const pri = /IMPORTE\s+T[O0]TAL|T[O0]TAL\s+A\s+PAGAR|T[O0]TAL\s+VENTA|T[O0]TAL\s*S\//.test(l) ? 3 : /T[O0]TAL/.test(l) ? 2 : 1;
     ns.forEach(n=>{ if(n.v>0 && n.v<10000) cands.push({v:n.v, pri}); });
   });
-  const son = text.toUpperCase().match(/CON\s+(\d{2})\s*\/\s*100/);
-  if(son){ const cts = son[1]; cands.forEach(c=>{ if(c.v.toFixed(2).slice(-2)===cts) c.pri += 2; }); }
+  // "SON: SETENTA Y SIETE CON 7/100 SOLES": the amount in words is read far more reliably than thermal-printed digits (7 vs 1).
+  const son = U.join(" ").match(/S[OU0]N\W+(.*?)\s+C[OU0]N\s+(\d{1,2})\s*\/\s*1[O0]{2}/);
+  const sonInt = son ? wordsToInt(son[1]) : null, cts = son ? son[2].padStart(2,"0") : null;
+  const sonVal = sonInt!=null && sonInt>0 && sonInt<10000 ? sonInt + parseInt(cts,10)/100 : null;
+  if(cts) cands.forEach(c=>{ if(c.v.toFixed(2).slice(-2)===cts) c.pri += 2; });
   cands.sort((a,b)=>b.pri-a.pri || b.v-a.v);
-  if(cands.length) r.total = cands[0].v;
+  if(sonVal!=null) r.total = Math.round(sonVal*100)/100;
+  else if(cands.length) r.total = cands[0].v;
   else { const all = U.filter(l=>!BAD.test(l) && !/RUC|TEL|CEL/.test(l)).flatMap(l=>numsIn(l,2)).map(n=>n.v).filter(v=>v<5000); if(all.length) r.total = Math.max(...all); }
   // Fecha y hora
   const now = today(), minD = (()=>{ const d = new Date(Date.parse(now+"T00:00:00Z") - 400*864e5); return d.toISOString().slice(0,10); })();
@@ -1191,7 +1206,7 @@ function parseBoleta(text, unit){
     }
   }
   // Cantidad y precio por unidad
-  const isL = unit==="L", UNIT = isL ? /\b(LTS?|LITROS?|L)\b/ : /\b(GAL(ON(ES)?)?|GLN?S?|GLS|GL)\b|GAL\b/;
+  const isL = unit==="L", UNIT = isL ? /\b(LTS?|LITROS?|L)\b/ : /\b(GAL(ON(ES)?)?|GLN?S?|GLS|GL|[UV]GL)\b|GAL\b|\d[.,]\d{3}\s?[xX×]/;
   const qR = isL ? [1, 250] : [0.2, 70], pR = isL ? [1.2, 10] : [4.5, 40];
   const inR = (v, rg) => v>=rg[0] && v<=rg[1];
   const qC = [], pC = [], every = [];
