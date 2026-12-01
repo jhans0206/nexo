@@ -1213,7 +1213,7 @@ function parseBoleta(text, unit){
   // Producto y número de boleta (van a las notas)
   const prod = all.match(/GASOHOL\s?(?:REGULAR|PREMIUM|SUPER)?\s?\d{2}(?:\s?PLUS)?|GASOLINA\s?(?:REGULAR|PREMIUM)?\s?\d{0,2}|DIESEL\s?B?\d?(?:\s?S-?50)?|\bDB5\b|\bG-?(?:84|90|95|97|98)\b|\bGLP\b|\bGNV\b/);
   if(prod) r.product = prod[0].replace(/\s+/g," ").trim();
-  r.isFuel = !!prod || /GRIFO|ESTACI[OÓ]N DE SERVICIO|COMBUSTIBLE/.test(all) || (!!b && qC.length>0);
+  r.isFuel = !!prod || /GRIFO|ESTACI[OÓ]N DE SERVICIO|COMBUSTIBLE/.test(all) || !!b;
   const doc = all.match(/\b([BF][A-Z0-9]{3})\s?-\s?(\d{1,8})\b/);
   if(doc) r.doc = `${doc[1]}-${doc[2]}`;
   return r;
