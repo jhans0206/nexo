@@ -558,6 +558,7 @@ function vInicio(){
       </div>
     </div>
     <div class="hint" style="padding:0 4px">Libre = cuentas − deuda de tarjetas − metas − pagos fijos que faltan este mes${s.minHold?` − ${money(s.minHold)} de saldo mínimo para no pagar comisión`:""}.</div>
+    <button class="btn pri block" data-act="scanany">Escanear boleta</button>
     <div class="grid2">
       <div class="card"><div class="label">Ingresos del mes</div><div class="val num pos">${money(cur.inc)}</div></div>
       <div class="card"><div class="label">Gastos del mes</div><div class="val num">${money(cur.exp)}</div><div class="hint ${diff>0?"neg":""}">${diff===null?"Sin datos del mes pasado":(diff>0?"+":"")+diff+"% vs. mes pasado"}</div></div>
@@ -768,7 +769,7 @@ function txSheet(existing, preset){
           const sugg = ()=>{ if(catTouched) return; const g = guessCat(desc.value, kind); if(g && [...cat.options].some(o=>o.value===g)){ cat.value = g; $("#catHint").textContent = "· sugerida"; } };
           desc.oninput = sugg; if(!existing) sugg();
         }
-        if($("#fScan")) $("#fScan").onclick = ()=>$("#scanFile").click();
+        if($("#fScan")) $("#fScan").onclick = ()=>{ scanMode = "fuel"; $("#scanFile").click(); };
         if(kind==="fuel"){ const upd=()=>{ const a=toCents($("#tAmt").value), q=parseFloat($("#fQ").value); $("#fPpu").textContent = a>0&&q>0? `Precio: ${money(Math.round(a/q))} por ${uS==="L"?"litro":"galón"}`:""; }; $("#tAmt").oninput=upd; $("#fQ").oninput=upd; upd(); }
         if($("#cuoF")) $("#tAcc").addEventListener("change", ()=>{ $("#cuoF").hidden = acc($("#tAcc").value)?.type!=="tarjeta"; });
         if(!existing) setTimeout(()=>$("#tAmt").focus(), 260);
@@ -1052,7 +1053,8 @@ document.addEventListener("click", e=>{
     case "newacc": accSheet(null); break;
     case "newgoal": goalSheet(null); break;
     case "vehicle": vehicleSheet(); break;
-    case "scan": $("#scanFile").click(); break;
+    case "scan": scanMode = "fuel"; $("#scanFile").click(); break;
+    case "scanany": scanMode = "any"; $("#scanFile").click(); break;
     case "fuel": txSheet({t:"gasto",a:0,d:limaNow(),desc:"",cat:"Combustible",acc:(cfg.accounts.find(a=>a.type==="tarjeta")||cfg.accounts[0]).id,fuel:{q:"",km:"",station:""}, _new:true}); break;
     case "newrem": remSheet(null); break;
     case "export": exportSheet(); break;
@@ -1138,7 +1140,7 @@ function parseBoleta(text, unit){
   const numsIn = (l, dec) => { const out = []; const re = /(?:^|[^\d.,])(\d{1,5})\s?[.,]\s?(\d{2,3})(?![\d])/g; let m; while((m = re.exec(l))){ if(!dec || m[2].length===dec) out.push({v: parseFloat(m[1]+"."+m[2]), dec: m[2].length}); } return out; };
   const r = {};
   // Monto total
-  const BAD = /SUB\s*TOTAL|DSCTO|DESCUENTO|GRAVAD|I\.?G\.?V|EXONERAD|INAFECT|I\.?S\.?C|ICBPER|ITEMS?\b|BRUTO|PUNTOS|AHORR|VUELTO|EFECTIVO|RECIBID|CAMBIO|REDONDEO/;
+  const BAD = /ART[IÍ]CULOS|PRODUCTOS|SUB\s*TOTAL|DSCTO|DESCUENTO|GRAVAD|I\.?G\.?V|EXONERAD|INAFECT|I\.?S\.?C|ICBPER|ITEMS?\b|BRUTO|PUNTOS|AHORR|VUELTO|EFECTIVO|RECIBID|CAMBIO|REDONDEO/;
   const cands = [];
   U.forEach((l,i)=>{
     if(!/T[O0]TAL|A PAGAR|IMPORTE|MONTO/.test(l) || BAD.test(l)) return;
@@ -1198,10 +1200,11 @@ function parseBoleta(text, unit){
   if(r.q==null && qC.length){ r.q = qC[0].v; if(r.total) r.price = Math.round(r.total/r.q*100)/100; }
   if(r.q==null && r.total && pC.length){ r.price = pC[0]; r.q = Math.round(r.total/pC[0]*1000)/1000; }
   // Grifo
-  const BRANDS = [["Primax",/PR[I1L|]MAX|COESTI/],["Repsol",/REPSOL/],["Petroperú",/PETRO\s?PER[UÚ]/],["Pecsa",/PECSA|PERUANA DE ESTACIONES/],["Mobil",/\bMOBIL\b/],["Shell",/\bSHELL\b/],["Energigas",/ENERGIGAS/],["Petrored",/PETRORED/],["Limagas",/LIMAGAS/],["Zeta Gas",/ZETA\s?GAS/],["Solgas",/SOLGAS/],["Llamagas",/LLAMA\s?GAS/],["Herco",/HERCO/],["Puma",/\bPUMA\b/],["Terpel",/TERPEL/],["Petrocentro",/PETROCENTRO/]];
+  const BRANDS = [["Primax",/PR[I1L|]MAX|COESTI/],["Repsol",/REPSOL/],["Petroperú",/PETRO\s?PER[UÚ]/],["Pecsa",/PECSA|PERUANA DE ESTACIONES/],["Mobil",/\bMOBIL\b/],["Shell",/\bSHELL\b/],["Energigas",/ENERGIGAS/],["Petrored",/PETRORED/],["Limagas",/LIMAGAS/],["Zeta Gas",/ZETA\s?GAS/],["Solgas",/SOLGAS/],["Llamagas",/LLAMA\s?GAS/],["Herco",/HERCO/],["Terpel",/TERPEL/],["Petrocentro",/PETROCENTRO/]];
   const all = U.join(" ");
-  const b = BRANDS.find(([,re])=>re.test(all));
-  if(b) r.station = b[0];
+  const STORES = [["Plaza Vea",/PLAZA\s?VEA|SUPERMERCADOS PERUANOS/],["Tottus",/TOTTUS/],["Wong",/\bWONG\b/],["Metro",/\bMETRO\b.*CENCOSUD|CENCOSUD.*\bMETRO\b|HIPERMERCADO METRO/],["Vivanda",/VIVANDA/],["Makro",/MAKRO/],["Mass",/TIENDAS? MASS|\bMASS\b/],["Tambo",/TAMBO/],["Oxxo",/OXXO/],["Inkafarma",/INKAFARMA/],["Mifarma",/MIFARMA|MI FARMA/],["Boticas Perú",/BOTICAS PERU/],["Sodimac",/SODIMAC/],["Promart",/PROMART/],["Starbucks",/STARBUCKS/],["KFC",/\bKFC\b/],["Bembos",/BEMBOS/],["Pizza Hut",/PIZZA HUT/],["McDonald's",/MC\s?DONALD/],["Papa John's",/PAPA JOHN/],["Saga Falabella",/SAGA FALABELLA/],["Ripley",/RIPLEY/],["Oechsle",/OECHSLE/],["Cineplanet",/CINEPLANET/],["Cinemark",/CINEMARK/]];
+  const b = BRANDS.find(([,re])=>re.test(all)), st = !b && STORES.find(([,re])=>re.test(all));
+  if(b) r.station = b[0]; else if(st) r.station = st[0];
   else {
     const SKIP = /RUC|R\.U\.C|BOLETA|FACTURA|ELECTR|TICKET|TEL[EF]|CEL|DIREC|^AV|^JR|^CAL|^MZ|FECHA|SUCURSAL|^\W*$/;
     const l = lines.slice(0,6).find(x=>!SKIP.test(x.toUpperCase()) && (x.match(/[A-Za-zÁÉÍÓÚÑáéíóúñ]/g)||[]).length>=5);
@@ -1210,17 +1213,23 @@ function parseBoleta(text, unit){
   // Producto y número de boleta (van a las notas)
   const prod = all.match(/GASOHOL\s?(?:REGULAR|PREMIUM|SUPER)?\s?\d{2}(?:\s?PLUS)?|GASOLINA\s?(?:REGULAR|PREMIUM)?\s?\d{0,2}|DIESEL\s?B?\d?(?:\s?S-?50)?|\bDB5\b|\bG-?(?:84|90|95|97|98)\b|\bGLP\b|\bGNV\b/);
   if(prod) r.product = prod[0].replace(/\s+/g," ").trim();
+  r.isFuel = !!prod || /GRIFO|ESTACI[OÓ]N DE SERVICIO|COMBUSTIBLE/.test(all) || (!!b && qC.length>0);
   const doc = all.match(/\b([BF][A-Z0-9]{3})\s?-\s?(\d{1,8})\b/);
   if(doc) r.doc = `${doc[1]}-${doc[2]}`;
   return r;
 }
-async function scanBoleta(file){
+let scanMode = "fuel";
+const lastAccFor = test => txs.filter(t=>t.t==="gasto" && test(t) && cfg.accounts.some(a=>a.id===t.acc)).sort((a,b)=>b.d.localeCompare(a.d))[0]?.acc;
+function scanBoxHtml(url){ return `<div class="card" id="scanBox" style="background:var(--chip)"><div class="row" style="align-items:flex-start"><img src="${url}" alt="Foto de la boleta" style="width:58px;height:74px;object-fit:cover;border-radius:8px;flex:none"><div class="grow"><div id="scanMsg" style="font-weight:600">Leyendo la boleta…</div><div class="hint" id="scanSub" style="margin-top:3px">Preparando la foto</div><div class="bar" style="margin-top:8px"><div id="scanBar" style="height:100%;width:4%;background:var(--accent);transition:width .2s"></div></div></div></div></div>`; }
+function putScanBox(url){ const stack = $("#sheetIn .stack"); if(!stack) return false; $("#scanBox")?.remove(); stack.insertAdjacentHTML("afterbegin", scanBoxHtml(url)); return true; }
+async function scanBoleta(file, mode){
   const tok = ++scanToken;
-  if(!$("#fQ") || $("#sheet").hidden){ _txSheetNewFuel({acc:(cfg.accounts.find(a=>a.type==="tarjeta")||cfg.accounts[0]).id}); await new Promise(r=>setTimeout(r,50)); }
-  const stack = $("#sheetIn .stack"); if(!stack) return;
-  $("#scanBox")?.remove();
+  let fresh = false;
+  if(mode==="any"){ _txSheet(null, {t:"gasto"}); fresh = true; }
+  else if(!$("#fQ") || $("#sheet").hidden){ _txSheetNewFuel({acc:(cfg.accounts.find(a=>a.type==="tarjeta")||cfg.accounts[0]).id}); fresh = true; }
+  await new Promise(r=>setTimeout(r,50));
   const url = URL.createObjectURL(file);
-  stack.insertAdjacentHTML("afterbegin", `<div class="card" id="scanBox" style="background:var(--chip)"><div class="row" style="align-items:flex-start"><img src="${url}" alt="Foto de la boleta" style="width:58px;height:74px;object-fit:cover;border-radius:8px;flex:none"><div class="grow"><div id="scanMsg" style="font-weight:600">Leyendo la boleta…</div><div class="hint" id="scanSub" style="margin-top:3px">Preparando la foto</div><div class="bar" style="margin-top:8px"><div id="scanBar" style="height:100%;width:4%;background:var(--accent);transition:width .2s"></div></div></div></div></div>`);
+  if(!putScanBox(url)) return;
   const sub = t => { if(tok===scanToken && $("#scanSub")) $("#scanSub").textContent = t; };
   const bar = f => { if(tok===scanToken && $("#scanBar")) $("#scanBar").style.width = Math.round(4 + f*96) + "%"; };
   ocrProgress = m => {
@@ -1231,8 +1240,13 @@ async function scanBoleta(file){
     const [canvas, w] = await Promise.all([prepReceipt(file), getOcrWorker()]);
     sub("Reconociendo el texto…");
     const { data } = await w.recognize(canvas);
-    if(tok!==scanToken) return;
-    fillFromBoleta(parseBoleta(data.text, (cfg.vehicle||{}).unidad));
+    if(tok!==scanToken || !$("#scanBox")) return;
+    const r = parseBoleta(data.text, (cfg.vehicle||{}).unidad);
+    const fuel = mode!=="any" || r.isFuel;
+    if(fuel && !$("#fQ")){ document.querySelector('#sheetIn [data-kind="fuel"]')?.click(); putScanBox(url); }
+    if(!fuel && $("#fQ")){ document.querySelector('#sheetIn [data-kind="gasto"]')?.click(); putScanBox(url); }
+    if(fresh){ const a = fuel ? lastAccFor(t=>!!t.fuel) : null; if(a && $("#tAcc")){ $("#tAcc").value = a; $("#tAcc").dispatchEvent(new Event("change")); } }
+    fuel ? fillFromBoleta(r) : fillGasto(r, fresh);
   }catch(e){
     console.error(e);
     if(tok!==scanToken || !$("#scanMsg")) return;
@@ -1241,28 +1255,45 @@ async function scanBoleta(file){
     $("#scanBar")?.parentElement.remove();
   }
 }
+const scanSet = (id, v) => { const el = $(id); if(el && v!=null && v!=="") el.value = v; };
+const scanList = a => a.join(", ").replace(/, ([^,]*)$/," ni $1");
+function scanDup(r, test){ return r.total!=null && r.date && txs.find(t=>test(t) && t.d.slice(0,10)===r.date && Math.abs(t.a - Math.round(r.total*100))<=1); }
+function scanReport(miss, allMissing, okText, dup){
+  $("#scanMsg").textContent = allMissing ? "No encontré datos en la foto" : "Revisa los datos antes de registrar";
+  return [
+    allMissing ? "Prueba con otra foto, con buena luz y la boleta estirada, o llena los datos a mano." : miss.length ? `No encontré ${scanList(miss)}. Complétalo a mano.` : okText,
+    dup ? `<span class="warnc">Ya registraste ${money(dup.a)} ese día${dup.desc?" ("+esc(dup.desc)+")":""}. Revisa que no sea lo mismo.</span>` : ""
+  ];
+}
+function fillGasto(r, fresh){
+  if(!$("#scanBox") || !$("#tDesc")) return;
+  scanSet("#tAmt", r.total!=null ? r.total.toFixed(2) : null);
+  if(r.date) scanSet("#tDate", `${r.date}T${r.time||"12:00"}`);
+  if(r.station){ $("#tDesc").value = r.station; $("#tDesc").dispatchEvent(new Event("input")); }
+  if(r.doc && $("#tNote") && !$("#tNote").value) $("#tNote").value = "Boleta "+r.doc;
+  const cat = $("#tCat")?.value;
+  if(fresh && $("#tAcc")){ const a = lastAccFor(t=>t.cat===cat) || lastAccFor(()=>true); if(a){ $("#tAcc").value = a; $("#tAcc").dispatchEvent(new Event("change")); } }
+  const miss = [r.total==null&&"el monto", !r.date&&"la fecha", !r.station&&"el nombre del local"].filter(Boolean);
+  $("#scanSub").innerHTML = [...scanReport(miss, miss.length===3, "Encontré el monto, la fecha y el local.", scanDup(r, t=>t.t==="gasto")),
+    "Revisa la categoría y con qué cuenta o tarjeta pagaste."].filter(Boolean).map(s=>`<div style="margin-top:3px">${s}</div>`).join("");
+  $("#scanBar")?.parentElement.remove();
+}
 function fillFromBoleta(r){
-  const box = $("#scanBox"); if(!box || !$("#fQ")) return;
+  if(!$("#scanBox") || !$("#fQ")) return;
   const uS = (cfg.vehicle||{}).unidad==="L" ? "L" : "gal";
-  const set = (id, v) => { const el = $(id); if(el && v!=null && v!=="") el.value = v; };
-  set("#tAmt", r.total!=null ? r.total.toFixed(2) : null);
-  set("#fQ", r.q!=null ? String(r.q) : null);
-  set("#fSt", r.station);
-  if(r.date) set("#tDate", `${r.date}T${r.time||"12:00"}`);
+  scanSet("#tAmt", r.total!=null ? r.total.toFixed(2) : null);
+  scanSet("#fQ", r.q!=null ? String(r.q) : null);
+  scanSet("#fSt", r.station);
+  if(r.date) scanSet("#tDate", `${r.date}T${r.time||"12:00"}`);
   const note = [r.product, r.doc ? "Boleta "+r.doc : ""].filter(Boolean).join(" · ");
   if(note && $("#tNote") && !$("#tNote").value) $("#tNote").value = note;
   $("#tAmt").dispatchEvent(new Event("input"));
   const miss = [r.total==null&&"el monto", !r.date&&"la fecha", r.q==null&&"los "+(uS==="L"?"litros":"galones"), !r.station&&"el grifo"].filter(Boolean);
-  const dup = r.total!=null && r.date && txs.find(t=>t.fuel && t.d.slice(0,10)===r.date && Math.abs(t.a - Math.round(r.total*100))<=1);
-  $("#scanMsg").textContent = miss.length===4 ? "No encontré datos en la foto" : "Revisa los datos antes de registrar";
-  $("#scanSub").innerHTML = [
-    miss.length===4 ? "Prueba con otra foto, con buena luz y la boleta estirada, o llena los datos a mano." : miss.length ? `No encontré ${miss.join(", ").replace(/, ([^,]*)$/," ni $1")}. Complétalo a mano.` : "Encontré el monto, la fecha, los "+(uS==="L"?"litros":"galones")+" y el grifo.",
-    dup ? `<span class="warnc">Ya registraste una carga de ${money(dup.a)} ese día. Revisa que no sea la misma.</span>` : "",
-    `El kilometraje no viene en la boleta: escríbelo si quieres ver el rendimiento.`
-  ].filter(Boolean).map(s=>`<div style="margin-top:3px">${s}</div>`).join("");
+  $("#scanSub").innerHTML = [...scanReport(miss, miss.length===4, "Encontré el monto, la fecha, los "+(uS==="L"?"litros":"galones")+" y el grifo.", scanDup(r, t=>!!t.fuel)),
+    `El kilometraje no viene en la boleta: escríbelo si quieres ver el rendimiento.`].filter(Boolean).map(s=>`<div style="margin-top:3px">${s}</div>`).join("");
   $("#scanBar")?.parentElement.remove();
 }
-$("#scanFile").addEventListener("change", e=>{ const f = e.target.files && e.target.files[0]; e.target.value = ""; if(f) scanBoleta(f); });
+$("#scanFile").addEventListener("change", e=>{ const f = e.target.files && e.target.files[0]; e.target.value = ""; if(f) scanBoleta(f, scanMode); });
 boot();
 })();
 </script>
